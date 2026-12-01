@@ -335,6 +335,8 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
+O PyMuPDF esta fixado em `1.26.6` no `requirements.txt` para manter a extracao de PDFs consistente entre o ambiente local e o deploy. Com os mesmos PDFs de provisao de setembro e outubro de 2026, a versao `2.1` retorna trechos separados na busca por `Total do Débito:`, provocando o erro de rotulo ausente ou ambiguo. Atualizacoes dessa dependencia devem validar novamente os parsers com os arquivos de referencia. Para aplicar a versao fixada em producao, refaca o build e o deploy; apenas reiniciar o container existente nao reinstala as dependencias.
+
 A aplicacao requer os secrets `supabase_url` e `supabase_key` no ambiente Streamlit. Em container, o `Dockerfile` inicia o servico na porta 8080:
 
 ```bash
@@ -359,21 +361,21 @@ streamlit run app.py --server.port=8080 --server.address=0.0.0.0
 - Abas identicas no ODS sao consideradas uma unica vez. Abas divergentes, codigos duplicados, valores ausentes, totalizadores divergentes e filiais sem correspondencia impedem a apuracao.
 - A competencia vem do conteudo do GPS. Quando o nome do ODS informa MM/AAAA (tambem com ponto, espaco, hifen ou sublinhado), ela e conferida. A competencia tambem deve coincidir com a folha e o adiantamento enviados.
 - A tela e a aba `Resumo INSS` do Excel geral mostram `Filial`, `Parte empresa`, `Desconto empregados` e `Total INSS`, em ordem numerica, com `Mtz` para Buffon 01 e `F01` para Buffon 02. O INSS pode ser exportado sozinho ou junto das demais abas.
-- O Excel segue os titulos, formato monetario, alinhamento, larguras automaticas e total geral em negrito adotados no adiantamento. Nao sao presumidos codigos contabeis novos.
+- O Excel inclui salário-família e salário-maternidade vinculados ao Resumo Salários por filial e INSS líquido (=D-E-F), com totalizadores. Sem a folha, os benefícios ficam em branco para preenchimento manual e a fórmula trata os campos vazios como zero. Lançamentos conforme foto de 26/11/2026: total D-270.4 / C-144.9 / H-20; família D-144.9 / C-Sal. Fam; maternidade D-144.9 INSS a rec / C-Sal. Mat; líquido D-144.9 INSS a rec / C-cx.
 - Os valores por estabelecimento sao preservados sem deducoes adicionais. Nao e exibido aviso na tela nem no Excel sobre a diferenca em relacao ao consolidado patronal do GPS. Nos exemplos de 09/2026, sao 116 unidades, empresa de R$ 2.085.120,27, descontos de R$ 638.699,88 e soma de R$ 2.723.820,15.
 
 ### Provisão de 13º por estabelecimento
 
-- Envie `PDF de provisão de 13º salário`; `Planilha de saldos da provisão` (ODS ou XLSX) é opcional. Sem a planilha, a coluna `Saldo anterior planilha` fica em branco no Excel para preenchimento manual, e a diferença fica em branco até que o saldo seja preenchido. A rotina funciona sozinha ou inclui a aba `Provisão 13º` no Excel geral.
+- Envie apenas `PDF de provisão de 13º salário`. O saldo anterior vem da própria folha. A rotina funciona sozinha ou inclui a aba `Provisão 13º` no Excel geral.
 - Na interface, a tabela e os avisos aparecem na aba `Provisão de 13º salário`, junto aos demais resultados. Sem os anexos, a aba informa quais arquivos enviar; o processamento isolado também exibe a provisão em uma aba própria.
-- A aba segue o padrão do projeto: empresa em fonte 14, subtítulo e competência em fonte 12, alinhados à esquerda; cabeçalhos contábeis em duas linhas, valores à direita com duas casas decimais, larguras automáticas e total geral em negrito. As filiais aparecem como `Mtz`, `F01`, `F02` etc.; esses nomes também são aceitos na leitura do mês anterior.
+- A aba segue o padrão do projeto: empresa em fonte 14, subtítulo e competência em fonte 12, alinhados à esquerda; cabeçalhos contábeis em duas linhas, valores à direita com duas casas decimais, larguras automáticas e total geral em negrito. As filiais aparecem como `Mtz`, `F01`, `F02` etc.
 - `folha_provisao_13.py` lê exclusivamente os quadros `Total por Estabelecimento`. Classificações contábeis e total da empresa não são somados novamente. Buffon 01 é Matriz e Buffon 06 é Filial 5.
-- As nove colunas são: filial; diferença C-D; saldo anterior da planilha; total do saldo anterior do PDF; provisão do mês menos reversão, na coluna 13º Salário; INSS + FGTS da provisão; pagamento na coluna 13º Salário; INSS + FGTS do Total do Débito; total D+E+F-G-H.
+- As sete colunas são: filial; saldo anterior da folha; provisão do mês menos reversão; INSS + FGTS da provisão; pagamento de 13º; INSS + FGTS do Total do Débito; total B+C+D-E-F. Os lançamentos seguem a foto de 26/11/2026, com históricos H-25, H-106 e H-111.
 - A coluna de encargos baixados segue os exemplos preenchidos e a imagem: usa Total do Débito, incluindo reversões. O e-mail repete Provisão do Mês nessa coluna, mas essa leitura não reproduz os exemplos.
-- Para a planilha do mês anterior, usa a coluna `Total prov. 13º` da aba de provisão. O modelo de setembro já iniciado por Bruna é reconhecido pelo título do mês atual e pelo cabeçalho `sl ant em folha`; nesse caso usa a coluna C, que já contém os saldos anteriores. A associação ocorre pelo nome normalizado da filial, não pela posição da linha.
+
 - Competências incompatíveis, duplicidades, linhas incompletas do PDF e totais diferentes do Saldo Acumulado Atual impedem a apuração. Não há ajuste automático para forçar o fechamento.
-- Quando uma filial não tem saldo anterior informado em uma planilha enviada, o saldo anterior e a diferença são considerados zero, conforme regra do usuário. O aviso identifica essas filiais e os totais incluem os zeros. Um saldo explicitamente informado como zero continua participando da diferença normal C-D.
-- Nos arquivos de 09/2026 foram conferidas 116 unidades, com reprodução da matriz e dos cinco exemplos. A página 11 resulta em R$ 130.083,78 para Filial 5. Filial 119 não consta na planilha anterior e gera aviso.
+
+- Nos arquivos de 09/2026 foram conferidas 116 unidades, com reprodução da matriz e dos cinco exemplos. A página 11 resulta em R$ 130.083,78 para Filial 5.
 - Testes: `python -m unittest tests.test_provisao_13 tests.test_app_pdf -v`.
 
 ### Limitações existentes

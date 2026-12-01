@@ -32,10 +32,8 @@ class Query:
 
 
 def uploader(*args, **kwargs):
-    if kwargs.get('key') in ('pdf_provisao_13', 'saldos_provisao_13') and st.session_state.get('test_provisao'):
-        if kwargs['key'] == 'saldos_provisao_13' and st.session_state.get('test_provisao_incompleta'):
-            return None
-        nome = 'Provisão de 13° Buffon Final  09 - 2026.pdf' if kwargs['key'] == 'pdf_provisao_13' else 'prov 13 sal _09-2026 (3) nova.ods'
+    if kwargs.get('key') == 'pdf_provisao_13' and st.session_state.get('test_provisao'):
+        nome = 'Provisão de 13° Buffon Final  09 - 2026.pdf'
         arquivo = io.BytesIO((root / nome).read_bytes())
         arquivo.name = nome
         return arquivo

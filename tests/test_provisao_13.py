@@ -7,57 +7,45 @@ import fitz
 import openpyxl
 import pandas as pd
 
-from folha_provisao_13 import apurar_provisao_13, extrair_provisao_13, ler_saldos, tabela_provisao_13, escrever_provisao_13
+from folha_provisao_13 import apurar_provisao_13, extrair_provisao_13, tabela_provisao_13, escrever_provisao_13
 
 ROOT = Path(__file__).resolve().parents[1]
 PDF = ROOT / 'Provisão de 13° Buffon Final  09 - 2026.pdf'
-ODS = ROOT / 'prov 13 sal _09-2026 (3) nova.ods'
 
 
-@unittest.skipUnless(PDF.exists() and ODS.exists(), 'Exemplos locais ausentes')
+@unittest.skipUnless(PDF.exists(), 'Exemplos locais ausentes')
 class ProvisaoTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.dados = apurar_provisao_13(PDF.read_bytes(), ODS.read_bytes(), ODS.name)
+        cls.dados = apurar_provisao_13(PDF.read_bytes())
 
     def test_exemplos_e_cobertura(self):
         self.assertEqual(len(self.dados['registros']), 116)
         tabela = tabela_provisao_13(self.dados)
         self.assertEqual(tabela.iloc[:6, -1].tolist(), [175528.40, 51740.02, 47653.00, 149335.37, 102707.51, 130083.78])
-        self.assertEqual(tabela.iloc[5].tolist(), ['F05', 6349.09, 100178.49, 93829.40, 30838.93, 11973.69, 4073.16, 2485.08, 130083.78])
-        self.assertEqual(self.dados['registros']['Filial 119']['saldo_planilha'], Decimal(0))
-        self.assertEqual(tabela.iloc[-1, 1], 0)
-        registro = dict(self.dados['registros']['Filial 119'])
-        registro['valores'] = [Decimal(100), *registro['valores'][1:]]
-        exemplo = {'registros': {'Filial 119': registro}}
-        self.assertEqual(tabela_provisao_13(exemplo).iloc[0, 1], 0)
-        registro['saldo_ausente'] = False
-        self.assertEqual(tabela_provisao_13(exemplo).iloc[0, 1], -100)
+        self.assertEqual(tabela.iloc[5].tolist(), ['F05', 93829.40, 30838.93, 11973.69, 4073.16, 2485.08, 130083.78])
+        self.assertEqual(self.dados['avisos'], [])
+        self.assertEqual(len(tabela.columns), 7)
         self.assertEqual(self.dados['registros']['Filial 5']['pagina'], 11)
 
-    def test_excel_formulas_e_proximo_mes(self):
+    def test_excel_formulas_e_saldo_da_folha(self):
         output = io.BytesIO()
         with pd.ExcelWriter(output, engine='xlsxwriter') as writer:
             escrever_provisao_13(writer, self.dados)
         wb = openpyxl.load_workbook(io.BytesIO(output.getvalue()))
         ws = wb['Provisão 13º']
-        for coluna, historico in (('E', 'H-25'), ('F', 'H-106'), ('H', 'H-111')):
+        for coluna, historico in (('C', 'H-25'), ('D', 'H-106'), ('F', 'H-111')):
             self.assertTrue(ws[coluna+'5'].value.endswith('\n'+historico))
         self.assertNotIn('Base Provisão', wb.sheetnames)
-        self.assertEqual(ws['E11'].value, '=32268.82-1429.89')
-        self.assertEqual(ws['F11'].value, '=9407.35+2566.34')
-        self.assertEqual(ws['H11'].value, '=1604.32+880.76')
-        self.assertEqual(ws['I11'].value, '=D11+E11+F11-G11-H11')
-        self.assertEqual(ws['B11'].value, '=C11-D11')
+        self.assertEqual(ws['C11'].value, '=32268.82-1429.89')
+        self.assertEqual(ws['D11'].value, '=9407.35+2566.34')
+        self.assertEqual(ws['F11'].value, '=1604.32+880.76')
+        self.assertEqual(ws['G11'].value, '=B11+C11+D11-E11-F11')
+        self.assertEqual(ws['B11'].value, 93829.40)
         valores = openpyxl.load_workbook(io.BytesIO(output.getvalue()), data_only=True)['Provisão 13º']
-        self.assertEqual(valores['I11'].value, 130083.78)
-        self.assertEqual(valores['C121'].value, 0)
-        self.assertEqual(valores['B121'].value, 0)
-        saldos = ler_saldos(output.getvalue(), 'anterior.xlsx', '10/2026')
-        self.assertEqual(saldos['Filial 5'], Decimal('130083.78'))
-        self.assertEqual(saldos['Filial 119'], Decimal('7887.92'))
-        with self.assertRaisesRegex(ValueError, 'mês anterior'):
-            ler_saldos(output.getvalue(), 'anterior.xlsx', '11/2026')
+        self.assertEqual(valores['G11'].value, 130083.78)
+        self.assertEqual(ws.max_column, 7)
+        self.assertEqual(ws['B4'].value, 'Saldo anterior folha')
 
     def test_rejeita_pdf_incompleto_e_total_inconsistente(self):
         for valor, mensagem in [('130.083,78', 'Total calculado'), ('32.268,82', 'incompleto')]:

@@ -35,7 +35,7 @@ def mostrar_provisao_13(dados):
             st.warning(aviso)
         st.dataframe(tabela_provisao_13(dados), hide_index=True, width='stretch')
     else:
-        st.info('Envie o PDF de provisão de 13º salário. A planilha de saldos (ODS ou XLSX) é opcional; sem ela, o saldo anterior poderá ser preenchido manualmente no Excel.')
+        st.info('Envie o PDF de provisão de 13º salário. O saldo anterior é extraído da própria folha.')
 
 SUPABASE_URL = st.secrets["supabase_url"]
 SUPABASE_KEY = st.secrets["supabase_key"]
@@ -627,26 +627,13 @@ with st.container(border=True):
             key="pdf_prov",
         )
 
-    provisao_cols = st.columns(2)
-    with provisao_cols[0]:
-        pdf_provisao = st.file_uploader(
-            "PDF de provisão de 13º salário (opcional)", type=['pdf'], key='pdf_provisao_13'
-        )
-    with provisao_cols[1]:
-        saldos_provisao = st.file_uploader(
-            "Planilha de saldos da provisão (opcional, ODS ou XLSX)", type=['ods', 'xlsx'], key='saldos_provisao_13'
-        )
-        st.caption('Use o fechamento do mês anterior ou o modelo atual com a coluna de saldo anterior preenchida. Sem a planilha, os saldos anteriores ficam em branco no Excel para preenchimento manual.')
-    if pdf_provisao or saldos_provisao:
-        if not pdf_provisao:
-            st.warning('Envie o PDF de provisão de 13º para apurar os dados. A planilha de saldos é opcional.')
-            st.stop()
+    pdf_provisao = st.file_uploader(
+        "PDF de provisão de 13º salário (opcional)", type=['pdf'], key='pdf_provisao_13'
+    )
+    st.caption('O saldo anterior vem da própria folha; não é necessário enviar a relação do mês anterior.')
+    if pdf_provisao:
         try:
-            dados_provisao_13 = apurar_provisao_13(
-                pdf_provisao.getvalue(),
-                saldos_provisao.getvalue() if saldos_provisao else None,
-                saldos_provisao.name if saldos_provisao else '',
-            )
+            dados_provisao_13 = apurar_provisao_13(pdf_provisao.getvalue())
         except Exception as erro:
             st.error(f'Não foi possível apurar a provisão de 13º: {erro}')
             st.stop()

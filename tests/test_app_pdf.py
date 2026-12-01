@@ -66,8 +66,10 @@ class AppPdfTest(unittest.TestCase):
         self.assertNotIn('Base Folha', workbook.sheetnames)
         self.assertNotIn('Base Provisão', workbook.sheetnames)
         inss = workbook['Resumo INSS']
-        for coluna, historico in (('D', 'H-20'), ('E', 'H-84'), ('F', 'H-85')):
-            self.assertTrue(inss[coluna+'3'].value.endswith('\n'+historico))
+        self.assertEqual(inss['D3'].value, 'D-270.4 INSS\nC-144.9 INSS A PG\nH-20')
+        self.assertEqual(inss['E3'].value, 'D-144.9\nC-Sal. Fam')
+        self.assertEqual(inss['F3'].value, 'D-144.9 INSS a rec\nC-Sal. Mat')
+        self.assertEqual(inss['G3'].value, 'D-144.9 INSS a rec\nC-cx')
         for coluna in ('E', 'F'):
             self.assertTrue(inss[coluna+'5'].value.startswith("='Resumo Salários'!"))
         fgts = workbook['FGTS e Honorários']
@@ -80,9 +82,9 @@ class AppPdfTest(unittest.TestCase):
         coluna_salario = next(c.column_letter for c in ws[5] if c.value == 'T. salário')
         ws[coluna_salario+'6'] = ws[coluna_salario+'6'].value + '+100'
         self.assertAlmostEqual(calcular(workbook)(ws.title, coluna_resultado+'6'), antes+100, places=2)
-        antes = ler('Provisão 13º', 'I11')
-        workbook['Provisão 13º']['E11'] = workbook['Provisão 13º']['E11'].value + '+50'
-        self.assertAlmostEqual(calcular(workbook)('Provisão 13º', 'I11'), antes+50, places=2)
+        antes = ler('Provisão 13º', 'G11')
+        workbook['Provisão 13º']['C11'] = workbook['Provisão 13º']['C11'].value + '+50'
+        self.assertAlmostEqual(calcular(workbook)('Provisão 13º', 'G11'), antes+50, places=2)
 
     def test_provisao_sozinha_e_no_excel_geral(self):
         app = self.iniciar()
@@ -91,12 +93,12 @@ class AppPdfTest(unittest.TestCase):
         app.run()
         self.assertFalse(app.exception)
         self.assertFalse(app.error)
-        self.assertTrue(any('Filial 119' in w.value for w in app.warning))
+        self.assertFalse(app.warning)
         self.assertEqual(app.tabs[0].label, 'Provisão de 13º salário')
         self.assertEqual(len(app.tabs[0].dataframe), 1)
         workbook = openpyxl.load_workbook(io.BytesIO(app.session_state['test_export']), data_only=True)
         self.assertEqual(workbook.sheetnames, ['Provisão 13º'])
-        self.assertEqual(workbook.active['I11'].value, 130083.78)
+        self.assertEqual(workbook.active['G11'].value, 130083.78)
         app.session_state['test_somente_provisao'] = False
         app.run()
         app.button[0].click().run()
@@ -107,15 +109,7 @@ class AppPdfTest(unittest.TestCase):
         self.assertIn('Provisão 13º', workbook.sheetnames)
         self.assertEqual(app.tabs[6].label, 'Provisão de 13º salário')
         self.assertEqual(len(app.tabs[6].dataframe), 1)
-        app.session_state['test_provisao_incompleta'] = True
-        app.session_state['test_somente_provisao'] = True
-        app.run()
-        self.assertFalse(app.exception)
-        self.assertFalse(app.error)
-        workbook = openpyxl.load_workbook(io.BytesIO(app.session_state['test_export']))
-        worksheet = workbook.worksheets[0]
-        self.assertIsNone(worksheet['C6'].value)
-        self.assertEqual(worksheet['B6'].value, '=IF(C6="","",C6-D6)')
+        self.assertEqual(workbook['Provisão 13º'].max_column, 7)
 
     def test_inss_sozinho_e_no_excel_geral(self):
         app = self.iniciar()

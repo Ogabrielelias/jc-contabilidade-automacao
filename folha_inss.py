@@ -161,21 +161,27 @@ def escrever_inss(writer, dados, resumo_salarios=None):
     worksheet.merge_range('A1:G1', 'COMERCIAL BUFFON COMB. E TRANSPORTES LTDA', titulo)
     worksheet.merge_range('A2:G2', f"Com Buffon / INSS - {dados['competencia']}", subtitulo)
     cabecalho = workbook.add_format({'bold': True, 'align': 'center', 'valign': 'vcenter', 'text_wrap': True, 'border': 1})
-    for coluna, credito, historico in ((3, '144.9 INSS A PG', 20),
-                                       (4, '54.0 SAL. FAM', 84),
-                                       (5, '53.1 SAL. MAT', 85)):
-        worksheet.write(2, coluna, f'D-270.4 INSS\nC-{credito}\nH-{historico}', cabecalho)
+    for coluna, lancamento in (
+        (3, 'D-270.4 INSS\nC-144.9 INSS A PG\nH-20'),
+        (4, 'D-144.9\nC-Sal. Fam'),
+        (5, 'D-144.9 INSS a rec\nC-Sal. Mat'),
+        (6, 'D-144.9 INSS a rec\nC-cx'),
+    ):
+        worksheet.write(2, coluna, lancamento, cabecalho)
     worksheet.set_row(2, 48)
     worksheet.write(3, 4, 'Salário-família', cabecalho)
     worksheet.write(3, 5, 'Salário-maternidade', cabecalho)
-    worksheet.set_column('B:F', None, moeda)
+    worksheet.write(3, 6, 'INSS líquido', cabecalho)
+    worksheet.set_column('B:G', None, moeda)
     origens = {}
     if resumo_salarios is not None:
         for linha, (_, row) in enumerate(resumo_salarios.iterrows(), 5):
             origens[filial_excel(row['Filial'])] = (linha, row)
     totais_beneficios = {4: Decimal(0), 5: Decimal(0)}
+    total_liquido = Decimal(0)
     for linha, codigo in enumerate(sorted(dados['registros']), 4):
         filial = 'Matriz' if codigo == 1001 else f'Filial {codigo-1001}'
+        liquido = Decimal(str(dados['registros'][codigo]['Total INSS']))
         for coluna, nome in ((4, 'D-54.0 - Sal. Fam.'), (5, 'D-53.1 - Sal. Mat.')):
             if filial in origens and nome in resumo_salarios.columns:
                 origem, row = origens[filial]
@@ -183,8 +189,15 @@ def escrever_inss(writer, dados, resumo_salarios=None):
                 valor = valor_excel(row[nome])
                 worksheet.write_formula(linha, coluna, f"='Resumo Salários'!{celula}", moeda, valor)
                 totais_beneficios[coluna] += Decimal(str(valor))
+                liquido -= Decimal(str(valor))
             else:
                 worksheet.write_blank(linha, coluna, None, moeda)
+        n = linha + 1
+        worksheet.write_formula(linha, 6, f'=D{n}-E{n}-F{n}', moeda, float(liquido))
+        total_liquido += liquido
+    worksheet.write_formula(len(tabela)+3, 6,
+                            f'=SUM(G5:G{len(tabela)+3})' if len(tabela) > 1 else '=0',
+                            total, float(total_liquido))
     for coluna, letra in ((4, 'E'), (5, 'F')):
         worksheet.write_formula(len(tabela)+3, coluna, f'=SUM({letra}5:{letra}{len(tabela)+3})' if len(tabela) > 1 else '=0', total, float(totais_beneficios[coluna]))
     worksheet.set_row(len(tabela)+3, None, total)

@@ -36,6 +36,30 @@ class InssTest(unittest.TestCase):
         self.assertEqual(valores['E7'].value, 12.34)
         self.assertEqual(valores['F7'].value, 300)
         self.assertEqual(valores['D7'].value, 35)
+        self.assertEqual(formulas['G5'].value, '=D5-E5-F5')
+        self.assertEqual(formulas['G7'].value, '=SUM(G5:G6)')
+        self.assertEqual(valores['G5'].value, -88)
+        self.assertEqual(valores['G6'].value, -189.34)
+        self.assertEqual(valores['G7'].value, -277.34)
+
+    def test_beneficios_manuais_recalculam_inss_liquido(self):
+        from tests.support.calcular_excel import calcular
+        dados = {'competencia': '10/2026', 'avisos': [], 'registros': {
+            1001: {'Parte empresa': 100, 'Desconto empregados': 20, 'Total INSS': 120},
+        }}
+        output = io.BytesIO()
+        with pd.ExcelWriter(output, engine='xlsxwriter') as writer:
+            escrever_inss(writer, dados)
+        workbook = openpyxl.load_workbook(io.BytesIO(output.getvalue()))
+        aba = workbook['Resumo INSS']
+        self.assertIsNone(aba['E5'].value)
+        self.assertIsNone(aba['F5'].value)
+        cache = openpyxl.load_workbook(io.BytesIO(output.getvalue()), data_only=True)
+        self.assertEqual(cache[aba.title]['G5'].value, 120)
+        aba['E5'] = 10
+        aba['F5'] = 30
+        self.assertEqual(calcular(workbook)(aba.title, 'G5'), 80)
+        self.assertEqual(calcular(workbook)(aba.title, 'G6'), 80)
 
     def xlsx(self, abas):
         workbook = openpyxl.Workbook()
