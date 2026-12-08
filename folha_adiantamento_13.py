@@ -41,19 +41,29 @@ def _extrair_adiantamento_layout_atual(paginas):
     if not periodo:
         raise ValueError("Competência não encontrada no PDF de adiantamento.")
 
-    registros = {}
+    paginas_por_filial = {}
     for texto in paginas:
         filial = detectar_filial(texto)
-        if filial is None or not re.search(r"00030001\s*-", texto):
+        if filial is None or re.search(r"(?mi)^Total Da Empresa:", texto):
             continue
-        liquido = _valor_evento_adiantamento(texto, "00099995")
-        fgts = _valor_evento_adiantamento(texto, "00079521")
-        if liquido is None or fgts is None:
-            raise ValueError(f"Líquido ou FGTS ausente no resumo de {filial}.")
-        registro = {"Ad 13 Sal.": liquido, "Fgts s/ 13 sal.": fgts}
-        if filial in registros and registros[filial] != registro:
-            raise ValueError(f"Totais conflitantes para {filial}.")
-        registros[filial] = registro
+        parcial, total = paginas_por_filial.setdefault(filial, ([], []))
+        blocos = re.split(r"(?mi)^Total Do Estabelecimento:[^\n]*", texto)
+        if len(blocos) > 1:
+            total.extend(blocos[1:])
+        elif re.search(r"00030001\s*-", texto):
+            parcial.append(texto)
+
+    registros = {}
+    for filial, (parciais, totais) in paginas_por_filial.items():
+        for texto in totais or parciais:
+            liquido = _valor_evento_adiantamento(texto, "00099995")
+            fgts = _valor_evento_adiantamento(texto, "00079521")
+            if liquido is None or fgts is None:
+                raise ValueError(f"Líquido ou FGTS ausente no resumo de {filial}.")
+            registro = {"Ad 13 Sal.": liquido, "Fgts s/ 13 sal.": fgts}
+            if filial in registros and registros[filial] != registro:
+                raise ValueError(f"Totais conflitantes para {filial}.")
+            registros[filial] = registro
     if not registros:
         raise ValueError("Nenhum estabelecimento encontrado no PDF de adiantamento.")
     return {"competencia": periodo[1], "registros": registros}

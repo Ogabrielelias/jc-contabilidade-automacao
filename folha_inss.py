@@ -18,6 +18,7 @@ UNIDADE = r"(\d{4})\s*-\s*Buffon\s+(\d+)"
 NS = {"t": "urn:oasis:names:tc:opendocument:xmlns:table:1.0",
       "o": "urn:oasis:names:tc:opendocument:xmlns:office:1.0"}
 COLUNAS = ("Parte empresa", "Desconto empregados", "Total INSS")
+BENEFICIOS = ("Salário-família", "Salário-maternidade")
 
 
 def numero(texto):
@@ -34,14 +35,25 @@ def extrair_gps(conteudo):
     if len(periodos) != 1:
         raise ValueError("Competência ausente ou divergente no resumo GPS.")
     registros = {}
+    beneficios = {}
     cabecalhos = list(re.finditer(r"(?m)^" + UNIDADE + r"\s*$", texto))
     for i, match in enumerate(cabecalhos):
         codigo, filial = map(int, match.groups())
         bloco = texto[match.end():cabecalhos[i+1].start() if i+1 < len(cabecalhos) else len(texto)]
+        bloco = bloco.split("Totais da Empresa para Conferência", 1)[0]
         valores = re.findall(r"Totais Do Estabelecimento\s*-\s*parte Empresa\s*R\$\s*(" + VALOR + ")", bloco, re.I)
         if len(valores) != 1 or codigo in registros or filial < 1 or codigo != 1000 + filial:
             raise ValueError(f"Total ausente, duplicado ou identificação inválida no GPS: {codigo}.")
         registros[codigo] = numero(valores[0])
+        beneficios[codigo] = {
+            nome: sum(
+                (numero(valor) for valor in re.findall(
+                    rf"Total\s+Sal[áa]rio\s+{rotulo}\s+({VALOR})", bloco, re.I
+                )),
+                Decimal(0),
+            )
+            for nome, rotulo in zip(BENEFICIOS, ("Fam[íi]lia", "Maternidade"))
+        }
     if not registros:
         raise ValueError("Nenhum total por estabelecimento encontrado no resumo GPS.")
     consolidado = None
@@ -51,7 +63,8 @@ def extrair_gps(conteudo):
                    for codigo in ("113801", "113804", "164601", "117001", "117601", "119101", "119601", "120001")]
         if all(valores):
             consolidado = sum(numero(v[1]) for v in valores)
-    return {"competencia": periodos.pop(), "registros": registros, "consolidado": consolidado}
+    return {"competencia": periodos.pop(), "registros": registros,
+            "consolidado": consolidado, "beneficios": beneficios}
 
 
 def linhas_descontos(conteudo):
@@ -136,7 +149,8 @@ def apurar_inss(pdf, ods, nome_ods=""):
         faltam_ods = sorted(set(gps['registros'])-set(descontos))
         raise ValueError(f"Filiais sem correspondência. Ausentes no GPS: {faltam_gps}; na planilha: {faltam_ods}.")
     registros = {codigo: {COLUNAS[0]: empresa, COLUNAS[1]: descontos[codigo],
-                          COLUNAS[2]: empresa + descontos[codigo]}
+                          COLUNAS[2]: empresa + descontos[codigo],
+                          **gps['beneficios'][codigo]}
                  for codigo, empresa in sorted(gps['registros'].items())}
     return {'competencia': gps['competencia'], 'registros': registros, 'avisos': []}
 
@@ -162,10 +176,10 @@ def escrever_inss(writer, dados, resumo_salarios=None):
     worksheet.merge_range('A2:G2', f"Com Buffon / INSS - {dados['competencia']}", subtitulo)
     cabecalho = workbook.add_format({'bold': True, 'align': 'center', 'valign': 'vcenter', 'text_wrap': True, 'border': 1})
     for coluna, lancamento in (
-        (3, 'D-270.4 INSS\nC-144.9 INSS A PG\nH-20'),
-        (4, 'D-144.9\nC-Sal. Fam'),
-        (5, 'D-144.9 INSS a rec\nC-Sal. Mat'),
-        (6, 'D-144.9 INSS a rec\nC-cx'),
+        (3, 'D-270.4 INSS / C-144.9 INSS A PG / H-20'),
+        (4, 'D-144.9 / C-Sal. Fam'),
+        (5, 'D-144.9 INSS a rec / C-Sal. Mat'),
+        (6, 'D-144.9 INSS a rec / C-cx'),
     ):
         worksheet.write(2, coluna, lancamento, cabecalho)
     worksheet.set_row(2, 48)
@@ -181,17 +195,24 @@ def escrever_inss(writer, dados, resumo_salarios=None):
     total_liquido = Decimal(0)
     for linha, codigo in enumerate(sorted(dados['registros']), 4):
         filial = 'Matriz' if codigo == 1001 else f'Filial {codigo-1001}'
-        liquido = Decimal(str(dados['registros'][codigo]['Total INSS']))
-        for coluna, nome in ((4, 'D-54.0 - Sal. Fam.'), (5, 'D-53.1 - Sal. Mat.')):
-            if filial in origens and nome in resumo_salarios.columns:
+        registro = dados['registros'][codigo]
+        liquido = Decimal(str(registro['Total INSS']))
+        for coluna, (beneficio, nome) in enumerate(
+            zip(BENEFICIOS, ('D-54.0 - Sal. Fam.', 'D-53.1 - Sal. Mat.')), start=4
+        ):
+            if beneficio in registro:
+                valor = registro[beneficio]
+                worksheet.write_number(linha, coluna, float(valor), moeda)
+            elif filial in origens and nome in resumo_salarios.columns:
                 origem, row = origens[filial]
                 celula = xl_rowcol_to_cell(origem, resumo_salarios.columns.get_loc(nome))
                 valor = valor_excel(row[nome])
                 worksheet.write_formula(linha, coluna, f"='Resumo Salários'!{celula}", moeda, valor)
-                totais_beneficios[coluna] += Decimal(str(valor))
-                liquido -= Decimal(str(valor))
             else:
                 worksheet.write_blank(linha, coluna, None, moeda)
+                continue
+            totais_beneficios[coluna] += Decimal(str(valor))
+            liquido -= Decimal(str(valor))
         n = linha + 1
         worksheet.write_formula(linha, 6, f'=D{n}-E{n}-F{n}', moeda, float(liquido))
         total_liquido += liquido

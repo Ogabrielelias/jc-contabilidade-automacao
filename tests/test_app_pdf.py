@@ -66,15 +66,16 @@ class AppPdfTest(unittest.TestCase):
         self.assertNotIn('Base Folha', workbook.sheetnames)
         self.assertNotIn('Base Provisão', workbook.sheetnames)
         inss = workbook['Resumo INSS']
-        self.assertEqual(inss['D3'].value, 'D-270.4 INSS\nC-144.9 INSS A PG\nH-20')
-        self.assertEqual(inss['E3'].value, 'D-144.9\nC-Sal. Fam')
-        self.assertEqual(inss['F3'].value, 'D-144.9 INSS a rec\nC-Sal. Mat')
-        self.assertEqual(inss['G3'].value, 'D-144.9 INSS a rec\nC-cx')
+        self.assertEqual(inss['D3'].value, 'D-270.4 INSS / C-144.9 INSS A PG / H-20')
+        self.assertEqual(inss['E3'].value, 'D-144.9 / C-Sal. Fam')
+        self.assertEqual(inss['F3'].value, 'D-144.9 INSS a rec / C-Sal. Mat')
+        self.assertEqual(inss['G3'].value, 'D-144.9 INSS a rec / C-cx')
         for coluna in ('E', 'F'):
-            self.assertTrue(inss[coluna+'5'].value.startswith("='Resumo Salários'!"))
+            self.assertIsInstance(inss[coluna+'5'].value, (float, int))
         fgts = workbook['FGTS e Honorários']
         for coluna in ('B', 'E', 'H'):
-            self.assertTrue(fgts[coluna+'4'].value.endswith('\nH-21'))
+            self.assertIsNone(fgts[coluna+'3'].value)
+            self.assertEqual(fgts[coluna+'4'].value, 'D-271.2 FGTS - C-145.7 FGTS a rec / H-21')
         # Os valores de origem estão embutidos nas fórmulas.
         ws = workbook['Resumo Salários']
         coluna_resultado = next(c.column_letter for c in ws[5] if c.value == 'Resultado')

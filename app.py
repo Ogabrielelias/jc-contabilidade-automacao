@@ -2326,17 +2326,13 @@ Por padrão, cada categoria já vem preenchida com os códigos mais utilizados, 
 
                     # Header base
                     header_caixa = df_download_extra_caixa.columns.tolist()
-                    header_codigos_caixa, header_nomes_caixa = (
-                        separar_header_em_duas_linhas(header_caixa)
-                    )
-
                     layout_caixa = escrever_dataframe_em_blocos(
                         worksheet_caixa,
                         df_download_extra_caixa,
                         startrow=2,
                         startcol=0,
                         chunk_size=50,
-                        custom_header_rows=[header_codigos_caixa],
+                        custom_header_rows=[[""] * len(header_caixa)],
                         header_format=fmt_num,
                         data_format=fmt_right,
                     )
@@ -2346,7 +2342,7 @@ Por padrão, cada categoria já vem preenchida com os códigos mais utilizados, 
                     })
                     for bloco in range(layout_caixa['num_blocos']):
                         coluna = bloco * (len(header_caixa) + 1) + 1
-                        worksheet_caixa.write(3, coluna, coluna_fgts + '\nH-21', header_fgts)
+                        worksheet_caixa.write_string(3, coluna, coluna_fgts + ' / H-21', header_fgts)
                     worksheet_caixa.set_row(3, 32)
 
                     # Linha 0 → título

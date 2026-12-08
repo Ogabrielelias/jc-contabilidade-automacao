@@ -35,7 +35,8 @@ class ProvisaoTests(unittest.TestCase):
         wb = openpyxl.load_workbook(io.BytesIO(output.getvalue()))
         ws = wb['Provisão 13º']
         for coluna, historico in (('C', 'H-25'), ('D', 'H-106'), ('F', 'H-111')):
-            self.assertTrue(ws[coluna+'5'].value.endswith('\n'+historico))
+            self.assertTrue(ws[coluna+'5'].value.endswith(' / '+historico))
+            self.assertEqual(ws[coluna+'5'].value.count(historico), 1)
         self.assertNotIn('Base Provisão', wb.sheetnames)
         self.assertEqual(ws['C11'].value, '=32268.82-1429.89')
         self.assertEqual(ws['D11'].value, '=9407.35+2566.34')

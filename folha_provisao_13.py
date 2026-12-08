@@ -100,14 +100,13 @@ def escrever_provisao_13(writer, dados):
     ws.merge_range('A2:G2', 'Com Buffon / Provisão 13º - '+dados['competencia'], subtitulo)
     for coluna in (0, 1, 4, 6):
         ws.merge_range(3, coluna, 4, coluna, COLUNAS[coluna], header)
-    for coluna, debito, credito in (
-        (2, 'D-269.1 - 13º salário', 'C-162.7 Prov 13º sal'),
-        (3, 'D-1324.2 - Enc. s/13º sal.', 'C-162.7 Prov 13º sal'),
-        (5, 'D-162.7 Prov 13º sal', 'C-1324.2 - Enc. s/13º sal.'),
+    for coluna, debito, credito, historico in (
+        (2, 'D-269.1 - 13º salário', 'C-162.7 Prov 13º sal', 'H-25'),
+        (3, 'D-1324.2 - Enc. s/13º sal.', 'C-162.7 Prov 13º sal', 'H-106'),
+        (5, 'D-162.7 Prov 13º sal', 'C-1324.2 - Enc. s/13º sal.', 'H-111'),
     ):
         ws.write(3, coluna, debito, header)
-        historico = {2: 'H-25', 3: 'H-106', 5: 'H-111'}.get(coluna)
-        ws.write(4, coluna, credito + ('\n' + historico if historico else ''), header)
+        ws.write_string(4, coluna, f'{credito} / {historico}', header)
     ws.set_row(4, 32)
     ws.set_column('B:G', None, num)
     ws.freeze_panes(5, 0)

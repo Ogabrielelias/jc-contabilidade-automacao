@@ -16,6 +16,25 @@ ODS = ROOT / 'Buffon Inss Desconto Empregados 09.2026 (1).ods'
 
 
 class InssTest(unittest.TestCase):
+    def test_beneficios_do_gps_somam_categorias_e_recalculam_inss(self):
+        pdf = self.pdf(
+            '1024 - Buffon 24\nTotal Salário Família\n36,02\n'
+            'Total Salário Família\n38,27\n'
+            'Totais Do Estabelecimento - parte Empresa\nR$ 100,00\n'
+            '1029 - Buffon 29\nTotal Salário Maternidade\n521,94\n'
+            'Total Salário Maternidade\n849,34\n'
+            'Totais Do Estabelecimento - parte Empresa\nR$ 2.000,00'
+        )
+        descontos = self.xlsx([[('1024 - Buffon 24', 10), ('1029 - Buffon 29', 20)]])
+        dados = apurar_inss(pdf, descontos)
+        output = io.BytesIO()
+        with pd.ExcelWriter(output, engine='xlsxwriter') as writer:
+            escrever_inss(writer, dados)
+        aba = openpyxl.load_workbook(output, data_only=True)['Resumo INSS']
+        self.assertEqual((aba['A5'].value, aba['E5'].value), ('F23', 74.29))
+        self.assertEqual((aba['A6'].value, aba['F6'].value), ('F28', 1371.28))
+        self.assertEqual(aba['G7'].value, 684.43)
+
     def test_beneficios_vinculados_por_filial_e_sem_duplicar_totais(self):
         dados = {'competencia': '10/2026', 'avisos': [], 'registros': {
             1001: {'Parte empresa': 10, 'Desconto empregados': 2, 'Total INSS': 12},
